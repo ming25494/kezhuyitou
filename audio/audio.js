@@ -47,10 +47,12 @@ panel.innerHTML=`
 `;
 document.querySelector('#tool-area').after(panel);
 
-// 后端地址：同源直接用，否则用本地服务 8765
-const API_BASE = location.protocol.startsWith('http') && location.port==='18765'
-  ? '' : 'http://127.0.0.1:18765';
-const backendHint='需要本机运行「可猪一头本地服务」。在项目目录双击 start.command 启动后刷新本页。';
+// 后端地址：公网隧道/本地服务页面走同源；GitHub Pages 继续回退到本机服务
+const isBackendHost = location.port === '18765' || location.hostname.endsWith('.trycloudflare.com');
+const API_BASE = isBackendHost ? '' : 'http://127.0.0.1:18765';
+const backendHint = isBackendHost
+  ? '公网服务暂时不可用，请稍后刷新页面。'
+  : '需要本机运行「可猪一头本地服务」。在项目目录双击 start.command 启动后刷新本页。';
 async function backendOK(){
   try{const r=await fetch(API_BASE+'/api/health',{cache:'no-store'});return r.ok&&(await r.json()).ok;}
   catch(e){return false;}
