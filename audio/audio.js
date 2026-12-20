@@ -8,11 +8,11 @@ nav.innerHTML='<span class="nav-icon">♫</span>音频转换<span class="nav-cou
 document.querySelector('[data-view="media"]').before(nav);
 const linkNav=document.createElement('button');
 linkNav.className='nav-btn'; linkNav.dataset.view='linkaudio';
-linkNav.innerHTML='<span class="nav-icon">↧</span>链接转音频<span class="nav-count">需本地服务</span>';
+linkNav.innerHTML='<span class="nav-icon">↧</span>链接转音频<span class="nav-count">可选在线</span>';
 nav.after(linkNav);
 const cloneNav=document.createElement('button');
 cloneNav.className='nav-btn'; cloneNav.dataset.view='clone';
-cloneNav.innerHTML='<span class="nav-icon">◎</span>音色克隆<span class="nav-count">需本地服务</span>';
+cloneNav.innerHTML='<span class="nav-icon">◎</span>音色克隆<span class="nav-count">可选在线</span>';
 linkNav.after(cloneNav);
 const panel=document.createElement('section');
 panel.id='audio-converter'; panel.className='hidden';
@@ -47,12 +47,23 @@ panel.innerHTML=`
 `;
 document.querySelector('#tool-area').after(panel);
 
-// 后端地址：公网隧道/本地服务页面走同源；GitHub Pages 继续回退到本机服务
+// 后端地址：同源服务 > 用户保存的在线地址 > 本机服务。
+// GitHub Pages 仍可免费打开；只有点击链接抓取/音色克隆时才需要后端。
 const isBackendHost = location.port === '18765' || location.hostname.endsWith('.trycloudflare.com');
-const API_BASE = isBackendHost ? '' : 'http://127.0.0.1:18765';
-const backendHint = isBackendHost
-  ? '公网服务暂时不可用，请稍后刷新页面。'
-  : '需要本机运行「可猪一头本地服务」。在项目目录双击 start.command 启动后刷新本页。';
+function readSavedApi(){try{return localStorage.getItem('kezhuyitou_api_base')||'';}catch(e){return '';}}
+function cleanApi(value){return (value||'').trim().replace(/\/$/,'');}
+let API_BASE = isBackendHost ? '' : cleanApi(readSavedApi()) || 'http://127.0.0.1:18765';
+function currentBackendHint(){
+  if(isBackendHost)return '公网服务暂时不可用，请稍后刷新页面。';
+  if(API_BASE && API_BASE!=='http://127.0.0.1:18765')return '在线服务不可用，请检查地址、CORS 或服务状态。';
+  return '未连接在线服务；可输入服务地址，或在本机双击 start.command。';
+}
+function saveApi(value){
+  const next=cleanApi(value);
+  try{if(next)localStorage.setItem('kezhuyitou_api_base',next);else localStorage.removeItem('kezhuyitou_api_base');}catch(e){}
+  API_BASE=next || (isBackendHost?'':'http://127.0.0.1:18765');
+  return API_BASE;
+}
 async function backendOK(){
   try{const r=await fetch(API_BASE+'/api/health',{cache:'no-store'});return r.ok&&(await r.json()).ok;}
   catch(e){return false;}
@@ -70,7 +81,7 @@ linkPanel.innerHTML=`
 #link-converter audio{width:100%;max-width:100%;margin-top:8px}
 </style>
 <div class="card-title">粘贴音视频链接，抓取并转成音频</div>
-<p class="lc-note">支持 YouTube、B站、抖音等主流站点及音频直链。由本机 yt-dlp 抓取，只下载音频流，不上传。抓取受链接本身可用性、登录/地区限制影响。</p>
+<p class="lc-note">支持 YouTube、B站、抖音等主流站点及音频直链。需要可选的在线服务或本机服务；服务只下载音频流，不上传。抓取受链接本身可用性、登录/地区限制影响。</p>
 <div class="lc-row"><input type="url" id="link-url" placeholder="https://www.youtube.com/watch?v=… 或音频直链">
 <label>输出格式<select id="link-format"><option>MP3</option><option>WAV</option><option>M4A</option><option>FLAC</option></select></label>
 <label>音质<select id="link-quality"><option value="192">192 kbps</option><option value="320">320 kbps</option><option value="128">128 kbps</option></select></label>
@@ -79,6 +90,18 @@ linkPanel.innerHTML=`
 <div id="link-result"></div>
 `;
 panel.after(linkPanel);
+
+function addBackendSettings(target, id){
+ const box=document.createElement('div');box.className='api-settings';
+ box.innerHTML='<style>.api-settings{margin:12px 0;padding:10px;border:1px dashed var(--line);border-radius:9px;font-size:12px;line-height:1.6}.api-settings label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.api-settings input{flex:1;min-width:240px;padding:8px;border:1px solid var(--line);border-radius:7px}.api-settings button{padding:8px 10px}.api-settings .api-test{color:var(--muted);margin-top:5px}</style><label>在线服务地址<input id="'+id+'" type="url" placeholder="https://你的后端域名（留空=本机）"><button class="btn" type="button">保存并测试</button></label><div class="api-test">GitHub Pages 本身免费；仅这两个功能需要后端。地址只保存在当前浏览器。</div>';
+ target.prepend(box);
+ const input=box.querySelector('input');const button=box.querySelector('button');
+ const saved=readSavedApi(); if(saved)input.value=saved;
+ button.onclick=async()=>{saveApi(input.value);button.disabled=true;button.textContent='测试中…';const ok=await backendOK();button.disabled=false;button.textContent='保存并测试';box.querySelector('.api-test').textContent=ok?'在线服务已连接。':currentBackendHint();};
+}
+addBackendSettings(linkPanel,'link-api-base');
+
+/* ---------- 音色克隆 ---------- */
 
 /* ---------- 音色克隆 ---------- */
 const clonePanel=document.createElement('section');
@@ -92,7 +115,7 @@ clonePanel.innerHTML=`
 #voice-clone .cl-file{padding:10px;border:1px solid var(--line);border-radius:9px;font-size:12px;margin-top:8px}
 </style>
 <div class="card-title">上传参考音频，克隆音色说话</div>
-<p class="cl-note">上传一段 6–30 秒、清晰无伴奏的人声，引擎会克隆其音色并朗读下面文字。首次使用需下载约 1.8 GB 模型，之后离线可用。M1 上合成一段话可能需要几十秒到几分钟。</p>
+<p class="cl-note">上传一段 6–30 秒、清晰无伴奏的人声，引擎会克隆其音色并朗读下面文字。需要可选的在线服务或本机服务；模型首次加载较慢。</p>
 <textarea id="clone-text" placeholder="输入要让克隆音色朗读的文字，例如：欢迎来到可猪一头，今天帮你把繁琐的工作一次做完。">欢迎来到可猪一头，今天帮你把繁琐的工作一次做完。</textarea>
 <div class="cl-row">
 <button class="btn" id="clone-choose">选择参考音频</button>
@@ -104,8 +127,10 @@ clonePanel.innerHTML=`
 <div id="clone-result"></div>
 `;
 linkPanel.after(clonePanel);
+addBackendSettings(clonePanel,'clone-api-base');
 
 const $=s=>panel.querySelector(s);
+
 let files=[], busy=false, cancelled=false, engine=null, urls=[], loader=null;
 const status=s=>{$('#audio-status').textContent=s;};
 function render(){
@@ -215,8 +240,8 @@ L('#link-go').onclick=async()=>{
  linkBusy=true;L('#link-go').disabled=true;L('#link-result').replaceChildren();
  const fmt=L('#link-format').value.toLowerCase(),q=L('#link-quality').value;
  try{
-  L('#link-status').textContent='正在连接本地服务…';
-  if(!await backendOK()){L('#link-status').textContent=backendHint;return;}
+  L('#link-status').textContent='正在连接在线服务…';
+  if(!await backendOK()){L('#link-status').textContent=currentBackendHint();return;}
   L('#link-status').textContent='正在抓取音频并转成 '+fmt.toUpperCase()+'（最长约 4 分钟）…';
   const form=new FormData();form.append('url',url);form.append('format',fmt);form.append('quality',q);
   const r=await fetch(API_BASE+'/api/link-audio',{method:'POST',body:form});
@@ -248,9 +273,9 @@ C('#clone-go').onclick=async()=>{
  const text=C('#clone-text').value.trim();if(!text)return;
  cloneBusy=true;C('#clone-go').disabled=true;C('#clone-result').replaceChildren();
  try{
-  C('#clone-status').textContent='正在连接本地服务…';
-  if(!await backendOK()){C('#clone-status').textContent=backendHint;return;}
-  C('#clone-status').textContent='正在克隆音色并合成（首次需下载约 1.8 GB 模型，M1 上可能数分钟）…';
+  C('#clone-status').textContent='正在连接在线服务…';
+  if(!await backendOK()){C('#clone-status').textContent=currentBackendHint();return;}
+  C('#clone-status').textContent='正在克隆音色并合成，可能需要几十秒到几分钟…';
   const form=new FormData();form.append('text',text);form.append('language',C('#clone-lang').value);form.append('reference',refFile,refFile.name);
   const r=await fetch(API_BASE+'/api/clone',{method:'POST',body:form});
   if(!r.ok)throw new Error((await r.text()).replace(/^.*"detail":"?|"?}$/g,'').slice(0,200));
@@ -269,7 +294,7 @@ function openLink(){
  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b===linkNav));
  document.querySelector('#crumb-current').textContent='链接转音频';
  document.querySelector('#page-title').textContent='粘贴链接，音频带回来';
- document.querySelector('#page-subtitle').textContent='由本机服务抓取音视频并转成 MP3 / WAV / M4A / FLAC。';
+ document.querySelector('#page-subtitle').textContent='使用可选在线服务抓取音视频并转成 MP3 / WAV / M4A / FLAC。';
  document.querySelector('#panel-title').textContent='链接转音频';
 }
 function openClone(){
@@ -277,7 +302,7 @@ function openClone(){
  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b===cloneNav));
  document.querySelector('#crumb-current').textContent='音色克隆';
  document.querySelector('#page-title').textContent='上传一段声音，克隆它的音色';
- document.querySelector('#page-subtitle').textContent='本机引擎克隆音色并朗读文字，全程不上传。';
+ document.querySelector('#page-subtitle').textContent='使用可选在线服务克隆音色并朗读文字。';
  document.querySelector('#panel-title').textContent='音色克隆';
 }
 linkNav.onclick=openLink; cloneNav.onclick=openClone;
