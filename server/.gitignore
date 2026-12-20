@@ -1,0 +1,14 @@
+# Python 虚拟环境与缓存 —— 不提交
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 临时抓取/合成文件
+*.wav
+*.mp3
+*.m4a
+*.flac
+uploads/
+outputs/
